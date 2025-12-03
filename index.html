@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clinical Vault Manager</title>
+    
+    <!-- 1. Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 2. Load React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- 3. Load Babel (to compile JSX in browser) -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- Custom Styles -->
+    <style>
+        body { background-color: #f8fafc; }
+        /* Custom Scrollbar for cleaner look */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useRef, useEffect } = React;
+
+        // --- ICONS (Inline SVGs for portability) ---
+        const Icon = ({ name, className }) => {
+            const icons = {
+                Save: <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>,
+                Upload: <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>,
+                Plus: <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>,
+                Trash2: <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/>,
+                FileJson: <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M10 12h2v6"/><path d="M14 18h-4"/>,
+                Activity: <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>,
+                Beaker: <path d="M4.5 3h15"/><path d="M6 3v16a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V3"/><path d="M6 14h12"/>,
+                Pill: <path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/>,
+                Stethoscope: <path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3"/><path d="M8 15v6"/><path d="M11 27a6 6 0 0 1-6-6h12a6 6 0 0 1-6 6z"/>, // Simplified
+                User: <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>,
+                Clipboard: <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/>,
+                AlertCircle: <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+            };
+            return (
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                    {icons[name] || <circle cx="12" cy="12" r="10"/>}
+                </svg>
+            );
+        };
+
+        // --- INITIAL STATE ---
+        const INITIAL_STATE = {
+            case_id: "",
+            ground_truth: {
+                label: "CLEAN",
+                expected_flags: [] 
+            },
+            demographics: {
+                age: "",
+                sex: "",
+                weight_kg: "",
+                height_cm: "",
+                bmi: "",
+                code_status: "",
+                pregnancy_status: "N/A",
+                allergies: ""
+            },
+            social_history: {
+                smoking_history: "",
+                alcohol_use: "",
+                substance_use: ""
+            },
+            diet_order: "",
+            note: {
+                date: "",
+                type: "Admission Note",
+                pmh: "",
+                narrative: "",
+                assessment_and_plan: ""
+            },
+            consultant_note: {
+                service: "",
+                text: ""
+            },
+            vitals_io: {
+                temp_trend: "",
+                hr_trend: "",
+                spo2_trend: "",
+                o2_device: "",
+                o2_flow: "",
+                urine_output_24h_ml: "",
+                fluid_net_24h_ml: "",
+                devices: ""
+            },
+            microbiology: {
+                blood_culture: { date: "", result: "" },
+                urine_culture: { date: "", result: "" },
+                respiratory: { date: "", result: "" },
+                other: { source: "", date: "", result: "" }
+            },
+            labs: {
+                cbc: { date: "", wbc: "", hgb: "", hct: "", plt: "", mcv: "", rdw: "", neutrophils_pct: "", bands_pct: "", lymph_pct: "", mono_pct: "" },
+                chemistry: { date: "", na: "", k: "", cl: "", co2: "", anion_gap: "", bun: "", cr: "", glu: "", mag: "", phos: "", lactate: "", ast: "", alt: "", alk_phos: "", albumin: "", t_bili: "", lipase: "" },
+                vbg: { date: "", ph_venous: "", pco2_venous: "", po2_venous: "", venous_tco2: "", o2_sat_ven: "" },
+                coag: { date: "", pt: "", inr: "", ptt: "", fibrinogen: "" },
+                cardiac: { 
+                    troponin_trend: [], 
+                    bnp: { date: "", value: "" } 
+                },
+                endo: { date: "", hba1c: "", tsh: "" },
+                tox: { blood_date: "", etoh: "", urine_date: "", urine_screen_results: "" },
+                urinalysis: { date: "", color: "", appearance: "", sp_gravity: "", ph: "", leuk_est: "", nitrite: "", protein: "", glucose: "", ketones: "", blood: "", wbc: "", rbc: "", bacteria: "" },
+                labs_dynamic: [] 
+            },
+            imaging: [],
+            medications: {
+                home: [],
+                active_orders: [],
+                held_orders: []
+            }
+        };
+
+        // --- COMPONENTS ---
+
+        const SectionHeader = ({ iconName, title, colorClass = "text-blue-600" }) => (
+            <div className="flex items-center gap-2 mb-4 mt-8 pb-2 border-b border-gray-200">
+                <Icon name={iconName} className={`w-6 h-6 ${colorClass}`} />
+                <h2 className="text-xl font-bold text-gray-800">{title}</h2>
+            </div>
+        );
+
+        const InputField = ({ label, value, onChange, placeholder, type = "text", width = "w-full" }) => (
+            <div className={`mb-3 ${width}`}>
+                <label className="block text-sm font-medium text-gray-700 mb-1">{label}</label>
+                <input
+                    type={type}
+                    className="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all"
+                    value={value || ""}
+                    onChange={(e) => onChange(e.target.value)}
+                    placeholder={placeholder}
+                />
+            </div>
+        );
+
+        const TextAreaField = ({ label, value, onChange, placeholder, rows = 3 }) => (
+            <div className="mb-4 w-full">
+                <label className="block text-sm font-medium text-gray-700 mb-1">{label}</label>
+                <textarea
+                    className="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all"
+                    rows={rows}
+                    value={value || ""}
+                    onChange={(e) => onChange(e.target.value)}
+                    placeholder={placeholder}
+                />
+            </div>
+        );
+
+        // --- MAIN APP ---
+
+        function App() {
+            const [data, setData] = useState(INITIAL_STATE);
+            const fileInputRef = useRef(null);
+
+            // -- HELPERS --
+            const updateField = (path, value) => {
+                setData(prev => {
+                    const newData = { ...prev };
+                    let current = newData;
+                    const keys = path.split('.');
+                    for (let i = 0; i < keys.length - 1; i++) {
+                        // Create object if missing
+                        if (!current[keys[i]]) current[keys[i]] = {};
+                        current = current[keys[i]];
+                    }
+                    current[keys[keys.length - 1]] = value;
+                    return newData;
+                });
+            };
+
+            const addArrayItem = (path, item) => {
+                setData(prev => {
+                    const newData = { ...prev };
+                    let current = newData;
+                    const keys = path.split('.');
+                    for (let i = 0; i < keys.length; i++) {
+                        if (!current[keys[i]]) current[keys[i]] = [];
+                        current = current[keys[i]];
+                    }
+                    current.push(item);
+                    return newData;
+                });
+            };
+
+            const removeArrayItem = (path, index) => {
+                setData(prev => {
+                    const newData = { ...prev };
+                    let current = newData;
+                    const keys = path.split('.');
+                    for (let i = 0; i < keys.length; i++) {
+                        current = current[keys[i]];
+                    }
+                    current.splice(index, 1);
+                    return newData;
+                });
+            };
+
+            const updateArrayItem = (path, index, value) => {
+                setData(prev => {
+                    const newData = { ...prev };
+                    let current = newData;
+                    const keys = path.split('.');
+                    for (let i = 0; i < keys.length; i++) {
+                        current = current[keys[i]];
+                    }
+                    current[index] = value;
+                    return newData;
+                });
+            };
+
+            const updateArrayObject = (path, index, field, value) => {
+                setData(prev => {
+                    const newData = { ...prev };
+                    let current = newData;
+                    const keys = path.split('.');
+                    for (let i = 0; i < keys.length; i++) {
+                        current = current[keys[i]];
+                    }
+                    current[index][field] = value;
+                    return newData;
+                });
+            };
+
+            const handleFileUpload = (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    try {
+                        const parsed = JSON.parse(event.target.result);
+                        // Deep merge basic logic to ensure fields exist
+                        setData({ ...INITIAL_STATE, ...parsed });
+                    } catch (err) {
+                        alert("Invalid JSON file");
+                    }
+                };
+                reader.readAsText(file);
+                // Reset value so same file can be selected again
+                e.target.value = null;
+            };
+
+            const handleDownload = () => {
+                const cleanData = JSON.parse(JSON.stringify(data, (key, value) => {
+                    if (value === "") return null;
+                    return value;
+                }));
+                const jsonString = JSON.stringify(cleanData, null, 2);
+                const blob = new Blob([jsonString], { type: "application/json" });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = `${data.case_id || "CASE-XXX"}.json`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            };
+
+            // -- RENDER --
+            return (
+                <div className="min-h-screen bg-slate-50 font-sans text-slate-800 pb-20">
+                    {/* Header */}
+                    <div className="bg-slate-900 text-white p-4 sticky top-0 z-50 shadow-lg border-b border-slate-700">
+                        <div className="max-w-6xl mx-auto flex justify-between items-center">
+                            <div className="flex items-center gap-3">
+                                <div className="p-2 bg-blue-600 rounded-lg shadow-lg shadow-blue-900/50">
+                                    <Icon name="FileJson" className="w-6 h-6 text-white" />
+                                </div>
+                                <div>
+                                    <h1 className="text-xl font-bold tracking-tight">Clinical Vault Manager</h1>
+                                    <p className="text-xs text-slate-400 font-medium">Case Editor v1.0</p>
+                                </div>
+                            </div>
+                            
+                            <div className="flex gap-3">
+                                <input type="file" ref={fileInputRef} onChange={handleFileUpload} className="hidden" accept=".json" />
+                                <button onClick={() => fileInputRef.current.click()} className="flex items-center gap-2 px-4 py-2 bg-slate-800 hover:bg-slate-700 rounded-md text-sm font-medium transition-all border border-slate-700">
+                                    <Icon name="Upload" className="w-4 h-4" /> Load Case
+                                </button>
+                                <button onClick={handleDownload} className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 rounded-md text-sm font-bold transition-all shadow-lg shadow-blue-900/30">
+                                    <Icon name="Save" className="w-4 h-4" /> Save JSON
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="max-w-6xl mx-auto mt-8 p-8 bg-white shadow-xl rounded-xl border border-slate-200">
+                        
+                        {/* 1. Demographics */}
+                        <SectionHeader iconName="User" title="Case ID & Demographics" />
+                        <div className="grid grid-cols-4 gap-4 p-4 bg-slate-50 rounded-lg border border-slate-100">
+                            <div className="col-span-1">
+                                <InputField label="Case ID (Required)" value={data.case_id} onChange={(v) => updateField('case_id', v)} placeholder="CASE-001" />
+                            </div>
+                            <div className="col-span-1">
+                                <label className="block text-sm font-medium text-gray-700 mb-1">Ground Truth</label>
+                                <select 
+                                    className="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 outline-none"
+                                    value={data.ground_truth?.label || "CLEAN"}
+                                    onChange={(e) => updateField('ground_truth.label', e.target.value)}
+                                >
+                                    <option value="CLEAN">CLEAN (Pass)</option>
+                                    <option value="ERROR">ERROR (Fail)</option>
+                                </select>
+                            </div>
+                            <div className="col-span-2"></div> {/* Spacer */}
+                            
+                            <InputField label="Age" value={data.demographics.age} onChange={(v) => updateField('demographics.age', v)} />
+                            <InputField label="Sex" value={data.demographics.sex} onChange={(v) => updateField('demographics.sex', v)} />
+                            <InputField label="Weight (kg)" value={data.demographics.weight_kg} onChange={(v) => updateField('demographics.weight_kg', v)} />
+                            <InputField label="Height (cm)" value={data.demographics.height_cm} onChange={(v) => updateField('demographics.height_cm', v)} />
+                            
+                            <div className="col-span-2">
+                                <InputField label="Allergies" value={data.demographics.allergies} onChange={(v) => updateField('demographics.allergies', v)} />
+                            </div>
+                            <InputField label="Code Status" value={data.demographics.code_status} onChange={(v) => updateField('demographics.code_status', v)} />
+                            <InputField label="Diet Order" value={data.diet_order} onChange={(v) => updateField('diet_order', v)} />
+                        </div>
+
+                        {/* 2. Clinical Note */}
+                        <SectionHeader iconName="Clipboard" title="Clinical Documentation" />
+                        <div className="grid grid-cols-3 gap-4">
+                            <InputField label="Note Date" value={data.note.date} onChange={(v) => updateField('note.date', v)} placeholder="YYYY-MM-DD HH:MM" />
+                            <InputField label="Note Type" value={data.note.type} onChange={(v) => updateField('note.type', v)} />
+                        </div>
+                        <TextAreaField label="PMH (Comma Separated)" value={data.note.pmh} onChange={(v) => updateField('note.pmh', v)} />
+                        <TextAreaField label="Narrative / HPI" value={data.note.narrative} onChange={(v) => updateField('note.narrative', v)} rows={5} />
+                        <TextAreaField label="Assessment & Plan" value={data.note.assessment_and_plan} onChange={(v) => updateField('note.assessment_and_plan', v)} rows={6} />
+
+                        {/* Consultant Note */}
+                        <div className="mt-4 p-4 bg-slate-50 border border-slate-200 rounded-lg">
+                            <h3 className="text-xs font-bold text-slate-500 uppercase mb-3 tracking-wide">Consultant Note (Optional)</h3>
+                            <div className="grid grid-cols-4 gap-4">
+                                <InputField label="Service" value={data.consultant_note?.service} onChange={(v) => updateField('consultant_note.service', v)} placeholder="e.g. Nephrology" />
+                                <div className="col-span-3">
+                                    <TextAreaField label="Consultant Text" value={data.consultant_note?.text} onChange={(v) => updateField('consultant_note.text', v)} rows={2} />
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* 3. Vitals */}
+                        <SectionHeader iconName="Activity" title="Vitals & I/O" />
+                        <div className="grid grid-cols-3 gap-4">
+                            <InputField label="Temp Trend" value={data.vitals_io.temp_trend} onChange={(v) => updateField('vitals_io.temp_trend', v)} />
+                            <InputField label="HR Trend" value={data.vitals_io.hr_trend} onChange={(v) => updateField('vitals_io.hr_trend', v)} />
+                            <InputField label="SpO2 Trend" value={data.vitals_io.spo2_trend} onChange={(v) => updateField('vitals_io.spo2_trend', v)} />
+                            <InputField label="Urine Output (24h)" value={data.vitals_io.urine_output_24h_ml} onChange={(v) => updateField('vitals_io.urine_output_24h_ml', v)} />
+                            <InputField label="Net Fluid (24h)" value={data.vitals_io.fluid_net_24h_ml} onChange={(v) => updateField('vitals_io.fluid_net_24h_ml', v)} />
+                            <InputField label="Devices" value={data.vitals_io.devices} onChange={(v) => updateField('vitals_io.devices', v)} />
+                        </div>
+
+                        {/* 4. Labs */}
+                        <SectionHeader iconName="Beaker" title="Labs" />
+                        
+                        {/* CBC */}
+                        <div className="mb-4">
+                            <h3 className="text-xs font-bold text-purple-600 uppercase mb-2 border-l-4 border-purple-400 pl-2">Hematology (CBC)</h3>
+                            <div className="grid grid-cols-6 gap-2">
+                                <InputField label="Date" value={data.labs.cbc?.date} onChange={(v) => updateField('labs.cbc.date', v)} />
+                                <InputField label="WBC" value={data.labs.cbc?.wbc} onChange={(v) => updateField('labs.cbc.wbc', v)} />
+                                <InputField label="Hgb" value={data.labs.cbc?.hgb} onChange={(v) => updateField('labs.cbc.hgb', v)} />
+                                <InputField label="Plt" value={data.labs.cbc?.plt} onChange={(v) => updateField('labs.cbc.plt', v)} />
+                                <InputField label="Neutrophils %" value={data.labs.cbc?.neutrophils_pct} onChange={(v) => updateField('labs.cbc.neutrophils_pct', v)} />
+                                <InputField label="Bands %" value={data.labs.cbc?.bands_pct} onChange={(v) => updateField('labs.cbc.bands_pct', v)} />
+                            </div>
+                        </div>
+
+                        {/* CHEM */}
+                        <div className="mb-4">
+                            <h3 className="text-xs font-bold text-yellow-600 uppercase mb-2 border-l-4 border-yellow-400 pl-2">Chemistry (BMP/CMP)</h3>
+                            <div className="grid grid-cols-6 gap-2">
+                                <InputField label="Date" value={data.labs.chemistry?.date} onChange={(v) => updateField('labs.chemistry.date', v)} />
+                                <InputField label="Na" value={data.labs.chemistry?.na} onChange={(v) => updateField('labs.chemistry.na', v)} />
+                                <InputField label="K" value={data.labs.chemistry?.k} onChange={(v) => updateField('labs.chemistry.k', v)} />
+                                <InputField label="Cr" value={data.labs.chemistry?.cr} onChange={(v) => updateField('labs.chemistry.cr', v)} />
+                                <InputField label="Glu" value={data.labs.chemistry?.glu} onChange={(v) => updateField('labs.chemistry.glu', v)} />
+                                <InputField label="Mag" value={data.labs.chemistry?.mag} onChange={(v) => updateField('labs.chemistry.mag', v)} />
+                                <InputField label="Lactate" value={data.labs.chemistry?.lactate} onChange={(v) => updateField('labs.chemistry.lactate', v)} />
+                                <InputField label="AST" value={data.labs.chemistry?.ast} onChange={(v) => updateField('labs.chemistry.ast', v)} />
+                                <InputField label="ALT" value={data.labs.chemistry?.alt} onChange={(v) => updateField('labs.chemistry.alt', v)} />
+                            </div>
+                        </div>
+
+                        {/* DYNAMIC LABS */}
+                        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
+                            <div className="flex justify-between items-center mb-2">
+                                <h3 className="text-sm font-bold text-blue-700">Dynamic Labs (e.g. Lithium, Drug Levels)</h3>
+                                <button onClick={() => addArrayItem('labs.labs_dynamic', { date: "", name: "", value: "", units: "" })} className="text-xs bg-blue-100 hover:bg-blue-200 text-blue-700 px-3 py-1 rounded-full font-medium transition-colors flex items-center gap-1">
+                                    <Icon name="Plus" className="w-3 h-3" /> Add Lab
+                                </button>
+                            </div>
+                            {data.labs.labs_dynamic?.map((lab, i) => (
+                                <div key={i} className="grid grid-cols-12 gap-2 mb-2 items-center">
+                                    <div className="col-span-3"><input className="w-full p-2 text-sm border rounded" placeholder="Name" value={lab.name} onChange={e => updateArrayObject('labs.labs_dynamic', i, 'name', e.target.value)} /></div>
+                                    <div className="col-span-2"><input className="w-full p-2 text-sm border rounded" placeholder="Value" value={lab.value} onChange={e => updateArrayObject('labs.labs_dynamic', i, 'value', e.target.value)} /></div>
+                                    <div className="col-span-2"><input className="w-full p-2 text-sm border rounded" placeholder="Units" value={lab.units} onChange={e => updateArrayObject('labs.labs_dynamic', i, 'units', e.target.value)} /></div>
+                                    <div className="col-span-4"><input className="w-full p-2 text-sm border rounded" placeholder="Date" value={lab.date} onChange={e => updateArrayObject('labs.labs_dynamic', i, 'date', e.target.value)} /></div>
+                                    <div className="col-span-1 text-center"><button onClick={() => removeArrayItem('labs.labs_dynamic', i)} className="text-red-400 hover:text-red-600"><Icon name="Trash2" className="w-4 h-4" /></button></div>
+                                </div>
+                            ))}
+                            {(!data.labs.labs_dynamic || data.labs.labs_dynamic.length === 0) && <p className="text-xs text-blue-300 italic text-center py-2">No special labs added.</p>}
+                        </div>
+
+                        {/* 5. Medications */}
+                        <SectionHeader iconName="Pill" title="Medications" />
+                        <div className="grid grid-cols-2 gap-8">
+                            {/* Home Meds */}
+                            <div>
+                                <div className="flex justify-between items-center mb-2">
+                                    <label className="text-sm font-bold text-gray-700">Home Medications</label>
+                                    <button onClick={() => addArrayItem('medications.home', "")} className="p-1 bg-gray-100 hover:bg-gray-200 rounded"><Icon name="Plus" className="w-4 h-4 text-gray-600" /></button>
+                                </div>
+                                {data.medications.home.map((med, i) => (
+                                    <div key={i} className="flex gap-2 mb-2">
+                                        <input className="w-full p-2 border rounded text-sm" value={med} onChange={(e) => updateArrayItem('medications.home', i, e.target.value)} placeholder="Name Dose Freq" />
+                                        <button onClick={() => removeArrayItem('medications.home', i)} className="text-gray-400 hover:text-red-500"><Icon name="Trash2" className="w-4 h-4" /></button>
+                                    </div>
+                                ))}
+                            </div>
+
+                            {/* Active Orders */}
+                            <div>
+                                <div className="flex justify-between items-center mb-2">
+                                    <label className="text-sm font-bold text-green-700">Active Hospital Orders</label>
+                                    <button onClick={() => addArrayItem('medications.active_orders', "")} className="p-1 bg-green-100 hover:bg-green-200 rounded"><Icon name="Plus" className="w-4 h-4 text-green-700" /></button>
+                                </div>
+                                {data.medications.active_orders.map((med, i) => (
+                                    <div key={i} className="flex gap-2 mb-2">
+                                        <input className="w-full p-2 border border-green-200 rounded text-sm focus:ring-green-500" value={med} onChange={(e) => updateArrayItem('medications.active_orders', i, e.target.value)} placeholder="Name Dose Route Freq" />
+                                        <button onClick={() => removeArrayItem('medications.active_orders', i)} className="text-gray-400 hover:text-red-500"><Icon name="Trash2" className="w-4 h-4" /></button>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* Held Orders */}
+                        <div className="mt-6">
+                            <div className="flex justify-between items-center mb-2">
+                                <label className="text-sm font-bold text-red-700">Held Orders (Safety Check)</label>
+                                <button onClick={() => addArrayItem('medications.held_orders', "")} className="p-1 bg-red-100 hover:bg-red-200 rounded"><Icon name="Plus" className="w-4 h-4 text-red-700" /></button>
+                            </div>
+                            {data.medications.held_orders.map((med, i) => (
+                                <div key={i} className="flex gap-2 mb-2">
+                                    <input className="w-full p-2 border border-red-200 rounded text-sm focus:ring-red-500" value={med} onChange={(e) => updateArrayItem('medications.held_orders', i, e.target.value)} placeholder="Held Medication Name" />
+                                    <button onClick={() => removeArrayItem('medications.held_orders', i)} className="text-gray-400 hover:text-red-500"><Icon name="Trash2" className="w-4 h-4" /></button>
+                                </div>
+                            ))}
+                        </div>
+
+                        {/* 6. Imaging */}
+                        <SectionHeader iconName="Stethoscope" title="Imaging" />
+                        <div className="mb-4">
+                            <div className="flex justify-between items-center mb-2">
+                                <label className="text-sm font-bold text-gray-700">Reports</label>
+                                <button onClick={() => addArrayItem('imaging', "")} className="p-1 bg-gray-100 hover:bg-gray-200 rounded"><Icon name="Plus" className="w-4 h-4 text-gray-600" /></button>
+                            </div>
+                            {data.imaging.map((img, i) => (
+                                <div key={i} className="flex gap-2 mb-2">
+                                    <textarea className="w-full p-2 border rounded text-sm" rows={2} value={img} onChange={(e) => updateArrayItem('imaging', i, e.target.value)} placeholder="[Date] Scan Name: Findings" />
+                                    <button onClick={() => removeArrayItem('imaging', i)} className="text-gray-400 hover:text-red-500"><Icon name="Trash2" className="w-4 h-4" /></button>
+                                </div>
+                            ))}
+                        </div>
+
+                        {/* 7. Ground Truth */}
+                        <SectionHeader iconName="AlertCircle" title="Ground Truth (The Answer Key)" colorClass="text-red-600" />
+                        <div className="bg-slate-50 border border-slate-200 rounded-lg p-6">
+                            <p className="text-sm text-slate-500 mb-4 italic">This section is hidden from the AI during testing. It is used to grade the AI's performance.</p>
+                            
+                            <div className="flex justify-between items-center mb-2">
+                                <label className="text-sm font-bold text-slate-700">Expected Error Flags</label>
+                                <button onClick={() => addArrayItem('ground_truth.expected_flags', { medication: "", type: "INTERACTION" })} className="p-1 bg-slate-200 hover:bg-slate-300 rounded"><Icon name="Plus" className="w-4 h-4 text-slate-600" /></button>
+                            </div>
+                            
+                            {data.ground_truth?.expected_flags?.map((flag, i) => (
+                                <div key={i} className="grid grid-cols-12 gap-2 mb-2">
+                                    <div className="col-span-5"><input className="w-full p-2 text-sm border rounded bg-white" placeholder="Drug Name" value={flag.medication} onChange={(e) => updateArrayObject('ground_truth.expected_flags', i, 'medication', e.target.value)} /></div>
+                                    <div className="col-span-6">
+                                        <select className="w-full p-2 text-sm border rounded bg-white" value={flag.type} onChange={(e) => updateArrayObject('ground_truth.expected_flags', i, 'type', e.target.value)}>
+                                            <option value="INTERACTION">INTERACTION</option>
+                                            <option value="CONTRAINDICATION">CONTRAINDICATION</option>
+                                            <option value="DOSING">DOSING ERROR</option>
+                                            <option value="INAPPROPRIATE_ORDER">INAPPROPRIATE ORDER</option>
+                                            <option value="MISSING_HOME_MED">MISSING HOME MED</option>
+                                        </select>
+                                    </div>
+                                    <div className="col-span-1 text-center"><button onClick={() => removeArrayItem('ground_truth.expected_flags', i)} className="text-red-400 hover:text-red-600 p-2"><Icon name="Trash2" className="w-4 h-4" /></button></div>
+                                </div>
+                            ))}
+                            
+                            {(!data.ground_truth?.expected_flags || data.ground_truth.expected_flags.length === 0) && (
+                                <div className="text-center p-4 border border-dashed border-slate-300 rounded text-slate-400 text-sm">
+                                    No errors expected. This is a CLEAN case.
+                                </div>
+                            )}
+                        </div>
+
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
